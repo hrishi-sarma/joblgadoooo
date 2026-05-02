@@ -1,0 +1,234 @@
+{
+  "skills": [
+    "Java",
+    "Python",
+    "JavaScript",
+    "React.js",
+    "FastAPI",
+    "Docker",
+    "Git",
+    "n8n",
+    "SQL",
+    "Supabase",
+    "Scikit-learn",
+    "Pandas",
+    "NumPy",
+    "Matplotlib",
+    "Seaborn",
+    "Reinforcement Learning",
+    "PyTorch",
+    "Multi-Agent Systems",
+    "OpenCV",
+    "Transformers",
+    "MySQL",
+    "AWS",
+    "Oracle Database SQL Specialist",
+    "Oracle Cloud Infrastructure Gen-AI Professional",
+    "Cisco Networking Basics"
+  ],
+  "skills_with_evidence": [
+    {
+      "skill": "Python",
+      "evidence": "project",
+      "source_note": "Apex Survival Arena, SpendWise",
+      "weight": 0.9
+    },
+    {
+      "skill": "React.js",
+      "evidence": "project",
+      "source_note": "SpendWise",
+      "weight": 0.9
+    },
+    {
+      "skill": "FastAPI",
+      "evidence": "project",
+      "source_note": "SpendWise",
+      "weight": 0.9
+    },
+    {
+      "skill": "Docker",
+      "evidence": "claim_only",
+      "source_note": "listed in tech stack only",
+      "weight": 0.45
+    },
+    {
+      "skill": "Git",
+      "evidence": "claim_only",
+      "source_note": "listed in tech stack only",
+      "weight": 0.45
+    },
+    {
+      "skill": "n8n",
+      "evidence": "claim_only",
+      "source_note": "listed in tech stack only",
+      "weight": 0.45
+    },
+    {
+      "skill": "SQL",
+      "evidence": "certification",
+      "source_note": "Oracle Database SQL Specialist certification",
+      "weight": 0.85
+    },
+    {
+      "skill": "Supabase",
+      "evidence": "claim_only",
+      "source_note": "listed in tech stack only",
+      "weight": 0.45
+    },
+    {
+      "skill": "Scikit-learn",
+      "evidence": "claim_only",
+      "source_note": "listed in tech stack only",
+      "weight": 0.45
+    },
+    {
+      "skill": "Pandas",
+      "evidence": "claim_only",
+      "source_note": "listed in tech stack only",
+      "weight": 0.45
+    },
+    {
+      "skill": "NumPy",
+      "evidence": "claim_only",
+      "source_note": "listed in tech stack only",
+      "weight": 0.45
+    },
+    {
+      "skill": "Matplotlib",
+      "evidence": "claim_only",
+      "source_note": "listed in tech stack only",
+      "weight": 0.45
+    },
+    {
+      "skill": "Seaborn",
+      "evidence": "claim_only",
+      "source_note": "listed in tech stack only",
+      "weight": 0.45
+    },
+    {
+      "skill": "Reinforcement Learning",
+      "evidence": "project",
+      "source_note": "Apex Survival Arena",
+      "weight": 0.9
+    },
+    {
+      "skill": "PyTorch",
+      "evidence": "project",
+      "source_note": "Apex Survival Arena",
+      "weight": 0.9
+    },
+    {
+      "skill": "Multi-Agent Systems",
+      "evidence": "project",
+      "source_note": "Apex Survival Arena",
+      "weight": 0.9
+    },
+    {
+      "skill": "OpenCV",
+      "evidence": "project",
+      "source_note": "SpendWise",
+      "weight": 0.9
+    },
+    {
+      "skill": "Transformers",
+      "evidence": "project",
+      "source_note": "SpendWise",
+      "weight": 0.9
+    },
+    {
+      "skill": "MySQL",
+      "evidence": "project",
+      "source_note": "SpendWise",
+      "weight": 0.9
+    },
+    {
+      "skill": "AWS",
+      "evidence": "certification",
+      "source_note": "AWS Academy Cloud Foundations, AWS Academy Machine Learning Foundations, AWS Academy Generative AI Foundations certifications",
+      "weight": 0.85
+    },
+    {
+      "skill": "Oracle Database SQL Specialist",
+      "evidence": "certification",
+      "source_note": "Oracle Database SQL Specialist certification",
+      "weight": 0.85
+    },
+    {
+      "skill": "Oracle Cloud Infrastructure Gen-AI Professional",
+      "evidence": "certification",
+      "source_note": "Oracle Cloud Infrastructure Gen-AI Professional certification",
+      "weight": 0.85
+    },
+    {
+      "skill": "Cisco Networking Basics",
+      "evidence": "certification",
+      "source_note": "Cisco Networking Basics certification",
+      "weight": 0.85
+    },
+    {
+      "skill": "Java",
+      "evidence": "claim_only",
+      "source_note": "not explicitly evidenced",
+      "weight": 0.45
+    },
+    {
+      "skill": "JavaScript",
+      "evidence": "claim_only",
+      "source_note": "not explicitly evidenced",
+      "weight": 0.45
+    }
+  ],
+  "skills_by_category": {
+    "Languages": [
+      "Python",
+      "Java",
+      "JavaScript"
+    ],
+    "Frameworks": [
+      "React.js",
+      "FastAPI",
+      "Docker",
+      "Git",
+      "n8n"
+    ],
+    "Cloud": [
+      "AWS"
+    ],
+    "Databases": [
+      "SQL",
+      "Supabase",
+      "Oracle Database SQL Specialist",
+      "Oracle Cloud Infrastructure Gen-AI Professional"
+    ],
+    "DevOps": [
+      "Docker",
+      "Git"
+    ],
+    "ML/AI": [
+      "Scikit-learn",
+      "Pandas",
+      "NumPy",
+      "Matplotlib",
+      "Seaborn",
+      "Reinforcement Learning",
+      "PyTorch",
+      "Multi-Agent Systems",
+      "Transformers"
+    ],
+    "Computer Vision": [
+      "OpenCV"
+    ],
+    "Reinforcement Learning": [
+      "Reinforcement Learning"
+    ],
+    "Quantum Computing": [],
+    "Soft Skills": [],
+    "Methodologies": [],
+    "Other": []
+  },
+  "experience_years": 1.7,
+  "seniority": "entry",
+  "job_titles": [],
+  "confidence": "medium",
+  "source_path": "C:\\SRM\\5th sem\\sepm\\joblgado\\fullappV2\\backend\\uploads\\resume.pdf"
+}

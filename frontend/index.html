@@ -1,0 +1,1002 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CareerOS — Job Search Agent</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;500;600;700;800&family=JetBrains+Mono:wght@300;400;500&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">
+  <script src="https://unpkg.com/react@18/umd/react.development.js"></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg:        #0a0a0f;
+      --bg2:       #111118;
+      --bg3:       #18181f;
+      --border:    rgba(255,255,255,0.07);
+      --border-hi: rgba(255,255,255,0.15);
+      --text:      #e8e8f0;
+      --text-dim:  #888898;
+      --text-xdim: #44444f;
+      --accent:    #7c6af7;
+      --accent2:   #f06292;
+      --accent3:   #26d0a0;
+      --accent4:   #f5a623;
+      --mono:      'JetBrains Mono', monospace;
+      --sans:      'Syne', sans-serif;
+      --serif:     'Instrument Serif', serif;
+    }
+    html, body, #root { height: 100%; background: var(--bg); color: var(--text); font-family: var(--sans); overflow: hidden; }
+    ::-webkit-scrollbar { width: 4px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: var(--border-hi); border-radius: 4px; }
+    @keyframes fadeUp { from { opacity:0; transform:translateY(12px); } to { opacity:1; transform:none; } }
+    @keyframes pulse  { 0%,100% { opacity:.4; } 50% { opacity:1; } }
+    @keyframes spin   { to { transform:rotate(360deg); } }
+  </style>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel">
+const { useState, useEffect, useRef } = React;
+const API = 'http://localhost:5000/api';
+
+async function apiFetch(path, opts = {}) {
+  const res = await fetch(API + path, {
+    headers: { 'Content-Type': 'application/json', ...opts.headers },
+    ...opts,
+  });
+  const data = await res.json().catch(() => ({ error: `HTTP ${res.status}` }));
+  if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+  return data;
+}
+
+const UploadIcon  = () => <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M17 8l-5-5-5 5M12 3v12"/></svg>;
+const ChatIcon    = () => <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/></svg>;
+const ProfileIcon = () => <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round"><path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2M12 11a4 4 0 100-8 4 4 0 000 8z"/></svg>;
+const CheckIcon   = () => <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round"><path d="M20 6L9 17l-5-5"/></svg>;
+const SendIcon    = () => <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>;
+const SpinIcon    = ({ size=18 }) => <svg width={size} height={size} viewBox="0 0 24 24" style={{animation:'spin 0.8s linear infinite'}}><circle cx="12" cy="12" r="10" stroke="var(--accent)" strokeWidth="2" fill="none" strokeDasharray="40" strokeDashoffset="10"/></svg>;
+
+/* ── Markdown renderer — handles bold, links, headers, bullets, numbered lists ── */
+function Markdown({ text }) {
+  if (!text) return null;
+
+  // Parse markdown into tokens, then render as React elements
+  function parse(src) {
+    const lines = src.split('\n');
+    const elements = [];
+    let i = 0;
+
+    while (i < lines.length) {
+      const line = lines[i];
+
+      // H3
+      if (line.startsWith('### ')) {
+        elements.push(<div key={i} style={{fontWeight:700,fontSize:15,color:'var(--text)',marginTop:14,marginBottom:4}}>{inlineRender(line.slice(4))}</div>);
+        i++; continue;
+      }
+      // H2
+      if (line.startsWith('## ')) {
+        elements.push(<div key={i} style={{fontWeight:700,fontSize:16,color:'var(--accent)',marginTop:16,marginBottom:6,borderBottom:'1px solid var(--border)',paddingBottom:4}}>{inlineRender(line.slice(3))}</div>);
+        i++; continue;
+      }
+      // H1
+      if (line.startsWith('# ')) {
+        elements.push(<div key={i} style={{fontWeight:800,fontSize:18,color:'var(--accent)',marginTop:16,marginBottom:8}}>{inlineRender(line.slice(2))}</div>);
+        i++; continue;
+      }
+      // Horizontal rule
+      if (/^[-*_]{3,}$/.test(line.trim())) {
+        elements.push(<hr key={i} style={{border:'none',borderTop:'1px solid var(--border)',margin:'10px 0'}}/>);
+        i++; continue;
+      }
+      // Numbered list — collect consecutive items
+      if (/^\d+\.\s/.test(line)) {
+        const items = [];
+        while (i < lines.length && /^\d+\.\s/.test(lines[i])) {
+          items.push(<li key={i} style={{marginBottom:8,lineHeight:1.6}}>{inlineRender(lines[i].replace(/^\d+\.\s/,''))}</li>);
+          i++;
+        }
+        elements.push(<ol key={'ol'+i} style={{paddingLeft:20,margin:'8px 0',display:'flex',flexDirection:'column',gap:0}}>{items}</ol>);
+        continue;
+      }
+      // Bullet list — collect consecutive items
+      if (/^[-*•]\s/.test(line)) {
+        const items = [];
+        while (i < lines.length && /^[-*•]\s/.test(lines[i])) {
+          items.push(<li key={i} style={{marginBottom:6,lineHeight:1.6}}>{inlineRender(lines[i].replace(/^[-*•]\s/,''))}</li>);
+          i++;
+        }
+        elements.push(<ul key={'ul'+i} style={{paddingLeft:18,margin:'6px 0',listStyle:'none',display:'flex',flexDirection:'column',gap:0}}>{items}</ul>);
+        continue;
+      }
+      // Empty line → spacer
+      if (line.trim() === '') {
+        elements.push(<div key={i} style={{height:8}}/>);
+        i++; continue;
+      }
+      // Normal paragraph
+      elements.push(<div key={i} style={{lineHeight:1.7,marginBottom:2}}>{inlineRender(line)}</div>);
+      i++;
+    }
+    return elements;
+  }
+
+  function inlineRender(text) {
+    const parts = [];
+    // Match **bold** | *italic* | `code` | [text](url) | bare https?:// URLs
+    const pattern = /(\*\*(.+?)\*\*|\*(.+?)\*|`(.+?)`|\[([^\]]+)\]\((https?:\/\/[^\)]+)\)|(https?:\/\/[^\s\])"'>]+))/g;
+    let last = 0;
+    let match;
+    let keyIdx = 0;
+    while ((match = pattern.exec(text)) !== null) {
+      if (match.index > last) parts.push(<span key={keyIdx++}>{text.slice(last, match.index)}</span>);
+      if (match[0].startsWith('**')) {
+        parts.push(<strong key={keyIdx++} style={{color:'var(--text)',fontWeight:700}}>{match[2]}</strong>);
+      } else if (match[0].startsWith('*')) {
+        parts.push(<em key={keyIdx++} style={{fontStyle:'italic'}}>{match[3]}</em>);
+      } else if (match[0].startsWith('`')) {
+        parts.push(<code key={keyIdx++} style={{background:'var(--bg3)',border:'1px solid var(--border)',borderRadius:4,padding:'1px 6px',fontSize:'0.88em',fontFamily:'var(--mono)',color:'var(--accent3)'}}>{match[4]}</code>);
+      } else if (match[5]) {
+        // [text](url) markdown link
+        parts.push(
+          <a key={keyIdx++} href={match[6]} target="_blank" rel="noopener noreferrer"
+            style={{color:'var(--accent)',textDecoration:'underline',textDecorationColor:'rgba(124,106,247,0.4)',cursor:'pointer',wordBreak:'break-all'}}>
+            {match[5]}
+          </a>
+        );
+      } else if (match[7]) {
+        // bare URL
+        parts.push(
+          <a key={keyIdx++} href={match[7]} target="_blank" rel="noopener noreferrer"
+            style={{color:'var(--accent)',textDecoration:'underline',textDecorationColor:'rgba(124,106,247,0.4)',cursor:'pointer',wordBreak:'break-all'}}>
+            {match[7]}
+          </a>
+        );
+      }
+      last = match.index + match[0].length;
+    }
+    if (last < text.length) parts.push(<span key={keyIdx++}>{text.slice(last)}</span>);
+    return parts.length ? parts : text;
+  }
+
+  return <div style={{display:'flex',flexDirection:'column',gap:0}}>{parse(text)}</div>;
+}
+
+function Noise() {
+  return <div style={{position:'fixed',inset:0,zIndex:0,pointerEvents:'none',backgroundImage:`url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.035'/%3E%3C/svg%3E")`,backgroundRepeat:'repeat',backgroundSize:'200px 200px',mixBlendMode:'overlay',opacity:0.6}}/>;
+}
+
+/* ═══════════════════════════════════════════
+   UPLOAD PAGE
+═══════════════════════════════════════════ */
+function UploadPage({ resumeInfo, onUploaded }) {
+  const [dragging, setDragging]             = useState(false);
+  const [loading, setLoading]               = useState(false);
+  const [error, setError]                   = useState(null);
+  const [backendStatus, setBackendStatus]   = useState(null);
+  const [cacheStatus, setCacheStatus]       = useState(null); // null | {cached, skills_count, ...}
+  const [profilingDone, setProfilingDone]   = useState(false);
+  const pollRef = useRef(null);
+  const inputRef = useRef();
+
+  useEffect(() => {
+    apiFetch('/health').then(setBackendStatus).catch(e => setBackendStatus({ error: e.message }));
+    // Check if cache already exists for a previously uploaded resume
+    apiFetch('/resume/cache_status').then(d => {
+      if (d.cached) { setCacheStatus(d); setProfilingDone(true); }
+    }).catch(() => {});
+  }, []);
+
+  // Poll cache_status every 3s until profiling completes
+  function startPolling() {
+    if (pollRef.current) return;
+    pollRef.current = setInterval(async () => {
+      try {
+        const d = await apiFetch('/resume/cache_status');
+        if (d.cached) {
+          setCacheStatus(d);
+          setProfilingDone(true);
+          clearInterval(pollRef.current);
+          pollRef.current = null;
+        }
+      } catch(_) {}
+    }, 3000);
+  }
+
+  useEffect(() => () => { if (pollRef.current) clearInterval(pollRef.current); }, []);
+
+  async function handleFile(file) {
+    if (!file || !file.name.toLowerCase().endsWith('.pdf')) { setError('Please upload a PDF file.'); return; }
+    setLoading(true); setError(null); setProfilingDone(false); setCacheStatus(null);
+    try {
+      const form = new FormData();
+      form.append('file', file);
+      const res  = await fetch(API + '/resume/upload', { method: 'POST', body: form });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Upload failed');
+      onUploaded(data);
+      startPolling(); // background profiling started — poll until ready
+    } catch(e) { setError(e.message); }
+    finally    { setLoading(false); }
+  }
+
+  const drop = e => { e.preventDefault(); setDragging(false); const f = e.dataTransfer.files[0]; if (f) handleFile(f); };
+  const statusColor = backendStatus?.error ? 'var(--accent2)' : backendStatus?.agent_loaded ? 'var(--accent3)' : 'var(--accent4)';
+  const statusLabel = !backendStatus ? null : backendStatus.error ? `⚠ ${backendStatus.error}` : backendStatus.agent_loaded ? '● Agent online' : `⚠ ${backendStatus.agent_error || 'Agent not loaded'}`;
+
+  return (
+    <div style={{flex:1,display:'flex',flexDirection:'column',alignItems:'center',justifyContent:'center',padding:48,gap:32,animation:'fadeUp 0.4s ease',position:'relative'}}>
+      {statusLabel && (
+        <div style={{position:'absolute',top:16,right:16,padding:'6px 12px',borderRadius:8,background:`${statusColor}18`,border:`1px solid ${statusColor}`,color:statusColor,fontSize:12,fontFamily:'var(--mono)'}}>
+          {statusLabel}
+        </div>
+      )}
+
+      <div style={{textAlign:'center'}}>
+        <div style={{fontFamily:'var(--serif)',fontSize:48,fontStyle:'italic',lineHeight:1,marginBottom:8}}>Job lga do</div>
+        <div style={{fontFamily:'var(--mono)',fontSize:13,color:'var(--text-dim)',letterSpacing:'0.15em',textTransform:'uppercase'}}>AI-Powered Job Search Agent</div>
+      </div>
+
+      <div
+        onDragOver={e=>{e.preventDefault();setDragging(true);}}
+        onDragLeave={()=>setDragging(false)}
+        onDrop={drop}
+        onClick={()=>inputRef.current?.click()}
+        style={{width:'100%',maxWidth:520,border:`2px dashed ${dragging?'var(--accent)':resumeInfo?'var(--accent3)':'var(--border-hi)'}`,borderRadius:20,padding:'52px 40px',display:'flex',flexDirection:'column',alignItems:'center',gap:16,cursor:'pointer',background:dragging?'rgba(124,106,247,0.06)':resumeInfo?'rgba(38,208,160,0.04)':'var(--bg2)',transition:'all 0.25s',position:'relative',overflow:'hidden'}}
+      >
+        {loading ? (
+          <div style={{display:'flex',flexDirection:'column',alignItems:'center',gap:12}}>
+            <SpinIcon size={36}/><span style={{fontFamily:'var(--mono)',fontSize:12,color:'var(--text-dim)'}}>Parsing PDF…</span>
+          </div>
+        ) : (
+          <>
+            <div style={{width:56,height:56,borderRadius:16,background:resumeInfo?'rgba(38,208,160,0.15)':'rgba(124,106,247,0.12)',display:'flex',alignItems:'center',justifyContent:'center',color:resumeInfo?'var(--accent3)':'var(--accent)'}}>
+              {resumeInfo ? <CheckIcon/> : <UploadIcon/>}
+            </div>
+            <div style={{textAlign:'center'}}>
+              <div style={{fontSize:15,fontWeight:600,marginBottom:6}}>{resumeInfo ? (resumeInfo.filename||'Resume uploaded') : 'Drop your resume PDF here'}</div>
+              <div style={{fontSize:13,color:'var(--text-dim)'}}>{resumeInfo ? 'Click to re-upload a different file' : 'or click to browse'}</div>
+            </div>
+          </>
+        )}
+        <input ref={inputRef} type="file" accept=".pdf" style={{display:'none'}} onChange={e=>e.target.files[0]&&handleFile(e.target.files[0])}/>
+      </div>
+
+      {error && <div style={{padding:'12px 20px',borderRadius:10,background:'rgba(240,98,146,0.1)',border:'1px solid var(--accent2)',color:'var(--accent2)',fontSize:13,fontFamily:'var(--mono)',maxWidth:520,width:'100%'}}>{error}</div>}
+
+      {resumeInfo && !error && (
+        <div style={{maxWidth:520,width:'100%',animation:'fadeUp 0.4s ease'}}>
+          <div style={{padding:20,borderRadius:14,background:'var(--bg2)',border:'1px solid var(--border)',display:'flex',flexDirection:'column',gap:14}}>
+            <div style={{fontSize:12,fontFamily:'var(--mono)',color:'var(--text-dim)',textTransform:'uppercase',letterSpacing:'0.1em'}}>Extracted metadata</div>
+            <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:10}}>
+              {Object.entries(resumeInfo.contact_info||{}).map(([k,v])=>(
+                <div key={k} style={{padding:'8px 12px',borderRadius:8,background:'var(--bg3)'}}>
+                  <div style={{fontSize:10,color:'var(--text-xdim)',fontFamily:'var(--mono)',textTransform:'uppercase',marginBottom:3}}>{k}</div>
+                  <div style={{fontSize:12,color:'var(--text)',wordBreak:'break-all'}}>{v}</div>
+                </div>
+              ))}
+              {resumeInfo.pages>0&&<div style={{padding:'8px 12px',borderRadius:8,background:'var(--bg3)'}}><div style={{fontSize:10,color:'var(--text-xdim)',fontFamily:'var(--mono)',textTransform:'uppercase',marginBottom:3}}>Pages</div><div style={{fontSize:12}}>{resumeInfo.pages}</div></div>}
+              {resumeInfo.char_count>0&&<div style={{padding:'8px 12px',borderRadius:8,background:'var(--bg3)'}}><div style={{fontSize:10,color:'var(--text-xdim)',fontFamily:'var(--mono)',textTransform:'uppercase',marginBottom:3}}>Characters</div><div style={{fontSize:12}}>{resumeInfo.char_count.toLocaleString()}</div></div>}
+            </div>
+            {resumeInfo.education?.length>0&&(
+              <div>
+                <div style={{fontSize:10,color:'var(--text-xdim)',fontFamily:'var(--mono)',textTransform:'uppercase',marginBottom:6}}>Education detected</div>
+                {resumeInfo.education.slice(0,3).map((e,i)=><div key={i} style={{fontSize:12,color:'var(--text-dim)',padding:'4px 0',borderBottom:'1px solid var(--border)'}}>{e}</div>)}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Skill profiling status banner */}
+      {resumeInfo && (
+        <div style={{maxWidth:520,width:'100%'}}>
+          {profilingDone && cacheStatus ? (
+            <div style={{padding:'12px 16px',borderRadius:10,background:'rgba(38,208,160,0.07)',border:'1px solid rgba(38,208,160,0.3)',display:'flex',alignItems:'center',gap:12}}>
+              <div style={{width:8,height:8,borderRadius:'50%',background:'var(--accent3)',flexShrink:0}}/>
+              <div>
+                <div style={{fontSize:12,color:'var(--accent3)',fontWeight:600}}>Skill profile ready — job search will use cache</div>
+                <div style={{fontSize:11,fontFamily:'var(--mono)',color:'var(--text-dim)',marginTop:3}}>
+                  {cacheStatus.skills_count} skills · {cacheStatus.seniority} · {(cacheStatus.job_titles||[]).slice(0,2).join(', ')||'roles inferred'}
+                </div>
+                <div style={{fontSize:11,color:'var(--text-xdim)',marginTop:2}}>{(cacheStatus.top_skills||[]).join(' · ')}</div>
+              </div>
+            </div>
+          ) : (
+            <div style={{padding:'12px 16px',borderRadius:10,background:'rgba(124,106,247,0.07)',border:'1px solid rgba(124,106,247,0.25)',display:'flex',alignItems:'center',gap:12}}>
+              <div style={{width:8,height:8,borderRadius:'50%',background:'var(--accent)',flexShrink:0,animation:'pulse 1.2s infinite'}}/>
+              <div>
+                <div style={{fontSize:12,color:'var(--accent)',fontWeight:600}}>Analysing skills in background…</div>
+                <div style={{fontSize:11,fontFamily:'var(--mono)',color:'var(--text-dim)',marginTop:3}}>
+                  This takes ~30s. Job searches will be instant once complete.
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* ═══════════════════════════════════════════
+   CHAT PAGE — messages & threadId come from App (never reset on tab switch)
+═══════════════════════════════════════════ */
+function ChatPage({ resumeUploaded, messages, setMessages, threadId, visible }) {
+  const [input, setInput]     = useState('');
+  const [loading, setLoading] = useState(false);
+  const bottomRef = useRef();
+  const inputRef  = useRef();
+
+  useEffect(() => {
+    if (visible) bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [messages, visible]);
+
+  async function send() {
+    const msg = input.trim();
+    if (!msg || loading) return;
+    setInput('');
+    setMessages(m => [...m, { role:'user', content:msg }]);
+    setLoading(true);
+    try {
+      const data = await apiFetch('/chat', { method:'POST', body: JSON.stringify({ message:msg, thread_id:threadId }) });
+      const reply = (data.reply || '').trim();
+      if (reply) {
+        setMessages(m => [...m, { role:'assistant', content:reply }]);
+      } else {
+        setMessages(m => [...m, { role:'assistant', content:'⚠️ The agent returned an empty response. This usually means the search is still running or the LLM produced no output. Please try again.', isError:true }]);
+      }
+    } catch(e) {
+      setMessages(m => [...m, { role:'assistant', content:`Error: ${e.message}`, isError:true }]);
+    } finally {
+      setLoading(false);
+      setTimeout(() => inputRef.current?.focus(), 50);
+    }
+  }
+
+  const suggestions = ['Find me jobs matching my resume','What are my strongest skills?','What should I learn to improve?','Show current market trends'];
+
+  return (
+    <div style={{display:'flex',flexDirection:'column',height:'100%'}}>
+      {/* Header */}
+      <div style={{padding:'16px 24px',borderBottom:'1px solid var(--border)',display:'flex',alignItems:'center',gap:12,flexShrink:0}}>
+        <div style={{width:8,height:8,borderRadius:'50%',background:loading?'var(--accent4)':'var(--accent3)',animation:loading?'pulse 1s infinite':'none'}}/>
+        <span style={{fontSize:13,fontFamily:'var(--mono)',color:'var(--text-dim)'}}>{loading?'Agent thinking…':'Agent ready'}</span>
+        {!resumeUploaded && <span style={{marginLeft:'auto',fontSize:11,fontFamily:'var(--mono)',color:'var(--accent2)',padding:'3px 10px',borderRadius:6,background:'rgba(240,98,146,0.1)',border:'1px solid rgba(240,98,146,0.3)'}}>No resume</span>}
+        {messages.length > 1 && (
+          <button onClick={()=>setMessages([{role:'assistant',content:'Chat cleared. How can I help?'}])}
+            style={{marginLeft:resumeUploaded?'auto':'8px',padding:'4px 12px',borderRadius:6,border:'1px solid var(--border)',background:'transparent',color:'var(--text-xdim)',cursor:'pointer',fontSize:11,fontFamily:'var(--mono)'}}>
+            Clear chat
+          </button>
+        )}
+      </div>
+      
+
+      {/* Messages */}
+      <div style={{flex:1,overflowY:'auto',padding:'24px',display:'flex',flexDirection:'column',gap:16}}>
+        {messages.map((m,i)=>(
+          <div key={i} style={{display:'flex',gap:12,flexDirection:m.role==='user'?'row-reverse':'row',animation:'fadeUp 0.25s ease'}}>
+            <div style={{width:32,height:32,borderRadius:10,flexShrink:0,background:m.role==='user'?'rgba(124,106,247,0.2)':'rgba(38,208,160,0.15)',border:`1px solid ${m.role==='user'?'var(--accent)':'var(--accent3)'}`,display:'flex',alignItems:'center',justifyContent:'center',fontSize:11,fontFamily:'var(--mono)',color:m.role==='user'?'var(--accent)':'var(--accent3)',fontWeight:600}}>
+              {m.role==='user'?'U':'AI'}
+            </div>
+            <div style={{maxWidth:'76%',padding:'14px 18px',borderRadius:m.role==='user'?'14px 4px 14px 14px':'4px 14px 14px 14px',background:m.role==='user'?'rgba(124,106,247,0.12)':m.isError?'rgba(240,98,146,0.08)':'var(--bg2)',border:`1px solid ${m.role==='user'?'rgba(124,106,247,0.25)':m.isError?'rgba(240,98,146,0.25)':'var(--border)'}`,fontSize:13.5,lineHeight:1.65,color:m.isError?'var(--accent2)':'var(--text)',wordBreak:'break-word',fontFamily:'var(--sans)'}}>
+              {m.role==='assistant' && !m.isError
+                ? <Markdown text={m.content}/>
+                : <span style={{whiteSpace:'pre-wrap'}}>{m.content}</span>
+              }
+            </div>
+          </div>
+        ))}
+        
+        {loading && (
+          <div style={{display:'flex',gap:12,animation:'fadeUp 0.2s ease'}}>
+            <div style={{width:32,height:32,borderRadius:10,background:'rgba(38,208,160,0.15)',border:'1px solid var(--accent3)',display:'flex',alignItems:'center',justifyContent:'center',fontSize:11,fontFamily:'var(--mono)',color:'var(--accent3)',fontWeight:600}}>AI</div>
+            <div style={{padding:'12px 16px',borderRadius:'4px 14px 14px 14px',background:'var(--bg2)',border:'1px solid var(--border)',display:'flex',gap:6,alignItems:'center'}}>
+              {[0,1,2].map(i=><div key={i} style={{width:6,height:6,borderRadius:'50%',background:'var(--accent)',animation:`pulse 1.2s ${i*0.2}s infinite`}}/>)}
+            </div>
+          </div>
+        )}
+        <div ref={bottomRef}/>
+      </div>
+
+      {/* Quick suggestions — only when first message is still untouched */}
+      {messages.length === 1 && (
+        <div style={{padding:'0 24px 16px',display:'flex',gap:8,flexWrap:'wrap'}}>
+          {suggestions.map((s,i)=>(
+            <button key={i} onClick={()=>{setInput(s);setTimeout(()=>inputRef.current?.focus(),50);}}
+              style={{padding:'6px 14px',borderRadius:20,border:'1px solid var(--border)',background:'var(--bg2)',color:'var(--text-dim)',fontSize:12,cursor:'pointer',fontFamily:'var(--sans)',transition:'all 0.15s'}}
+              onMouseEnter={e=>{e.target.style.borderColor='var(--accent)';e.target.style.color='var(--accent)';}}
+              onMouseLeave={e=>{e.target.style.borderColor='var(--border)';e.target.style.color='var(--text-dim)';}}>
+              {s}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {/* Input */}
+      <div style={{padding:'12px 24px 20px',borderTop:'1px solid var(--border)',flexShrink:0}}>
+        <div style={{display:'flex',gap:10,alignItems:'flex-end'}}>
+          <textarea ref={inputRef} value={input} onChange={e=>setInput(e.target.value)}
+            onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();send();}}}
+            placeholder="Ask anything about your career, jobs, or skills…"
+            rows={1}
+            style={{flex:1,padding:'12px 16px',borderRadius:12,background:'var(--bg2)',border:'1px solid var(--border)',color:'var(--text)',fontSize:14,fontFamily:'var(--sans)',resize:'none',outline:'none',lineHeight:1.5,maxHeight:120,overflowY:'auto',transition:'border-color 0.15s'}}
+            onFocus={e=>e.target.style.borderColor='var(--accent)'}
+            onBlur={e=>e.target.style.borderColor='var(--border)'}
+          />
+          <button onClick={send} disabled={!input.trim()||loading}
+            style={{width:44,height:44,borderRadius:12,border:'none',background:(!input.trim()||loading)?'var(--bg3)':'var(--accent)',color:'white',cursor:(!input.trim()||loading)?'not-allowed':'pointer',display:'flex',alignItems:'center',justifyContent:'center',flexShrink:0,transition:'all 0.15s'}}>
+            {loading?<SpinIcon size={16}/>:<SendIcon/>}
+          </button>
+        </div>
+        <div style={{fontSize:11,color:'var(--text-xdim)',marginTop:8,fontFamily:'var(--mono)'}}>Enter to send · Shift+Enter for newline</div>
+      </div>
+    </div>
+  );
+}
+
+/* ═══════════════════════════════════════════
+   PROFILE PAGE — profileData lives in App, never re-fetches on tab switch
+═══════════════════════════════════════════ */
+function ProfilePage({ resumeUploaded, resumeInfo, profileData, setProfileData }) {
+  const [loading, setLoading] = useState(false);
+  const [error, setError]     = useState(null);
+  const [section, setSection] = useState('overview');
+
+  async function loadProfile() {
+    if (!resumeUploaded) return;
+    setLoading(true); setError(null);
+    try {
+      const data = await apiFetch('/profile/build', { method:'POST', body:'{}' });
+      setProfileData(data);
+    } catch(e) { setError(e.message); }
+    finally    { setLoading(false); }
+  }
+
+  // Auto-load once — only when there's no data yet
+  useEffect(() => {
+    if (resumeUploaded && !profileData && !loading && !error) loadProfile();
+  }, [resumeUploaded]);
+
+  if (!resumeUploaded) return (
+    <div style={{flex:1,display:'flex',alignItems:'center',justifyContent:'center',flexDirection:'column',gap:16}}>
+      <div style={{width:64,height:64,borderRadius:20,background:'rgba(124,106,247,0.1)',border:'1px solid var(--border)',display:'flex',alignItems:'center',justifyContent:'center',color:'var(--text-dim)'}}><ProfileIcon/></div>
+      <div style={{fontSize:15,color:'var(--text-dim)'}}>Upload a resume to build your profile</div>
+    </div>
+  );
+
+  if (loading) return (
+    <div style={{flex:1,display:'flex',flexDirection:'column',alignItems:'center',justifyContent:'center',gap:20}}>
+      <SpinIcon size={40}/>
+      <div style={{fontFamily:'var(--mono)',fontSize:13,color:'var(--text-dim)'}}>Analysing resume with live taxonomy data…</div>
+      <div style={{fontFamily:'var(--mono)',fontSize:11,color:'var(--text-xdim)'}}>This may take 30–60s depending on your LLM backend</div>
+    </div>
+  );
+
+  if (error) return (
+    <div style={{flex:1,display:'flex',flexDirection:'column',alignItems:'center',justifyContent:'center',gap:16,padding:40}}>
+      <div style={{padding:20,borderRadius:12,background:'rgba(240,98,146,0.07)',border:'1px solid rgba(240,98,146,0.3)',maxWidth:600,width:'100%'}}>
+        <div style={{color:'var(--accent2)',fontSize:13,fontFamily:'var(--mono)',marginBottom:8}}>Profile build failed</div>
+        <pre style={{color:'var(--text-dim)',fontSize:11,whiteSpace:'pre-wrap',wordBreak:'break-word'}}>{error}</pre>
+      </div>
+      <button onClick={loadProfile} style={{padding:'10px 24px',borderRadius:10,border:'1px solid var(--accent)',background:'rgba(124,106,247,0.1)',color:'var(--accent)',cursor:'pointer',fontFamily:'var(--sans)',fontSize:13}}>Retry</button>
+    </div>
+  );
+
+  if (!profileData) return null;
+
+  const { skill_data, assessment, market } = profileData;
+  const skills_by_cat   = skill_data?.skills_by_category || {};
+  const domains         = assessment?.domains_scored || [];
+  const recommendations = assessment?.recommendations || [];
+  const tabs = ['overview','domains','market','gaps','certs'];
+
+  return (
+    <div style={{display:'flex',flexDirection:'column',height:'100%',animation:'fadeUp 0.4s ease'}}>
+      {/* Header */}
+      <div style={{padding:'16px 24px',borderBottom:'1px solid var(--border)',display:'flex',alignItems:'center',gap:16,flexShrink:0}}>
+        <div>
+          {resumeInfo?.contact_info?.name && (
+            <div style={{fontFamily:'var(--serif)',fontStyle:'italic',fontSize:13,color:'var(--accent)',marginBottom:4}}>Hi, {resumeInfo.contact_info.name} 👋</div>
+          )}
+          <div style={{fontFamily:'var(--serif)',fontStyle:'italic',fontSize:20,lineHeight:1}}>
+            {resumeInfo?.contact_info?.name
+              ? `Here's your Skill Profile`
+              : 'Skill Profile'}
+          </div>
+          <div style={{fontSize:11,fontFamily:'var(--mono)',color:'var(--text-dim)',marginTop:3}}>
+            {skill_data?.seniority} · {skill_data?.experience_years}y exp · {skill_data?.skills?.length||0} skills detected
+          </div>
+        </div>
+        <button onClick={loadProfile} style={{marginLeft:'auto',padding:'6px 16px',borderRadius:8,border:'1px solid var(--border)',background:'transparent',color:'var(--text-dim)',cursor:'pointer',fontSize:12,fontFamily:'var(--sans)'}}>Refresh</button>
+      </div>
+
+      {/* Tabs */}
+      <div style={{padding:'0 24px',borderBottom:'1px solid var(--border)',display:'flex',flexShrink:0}}>
+        {tabs.map(t=>(
+          <button key={t} onClick={()=>setSection(t)}
+            style={{padding:'12px 16px',background:'transparent',border:'none',borderBottom:section===t?'2px solid var(--accent)':'2px solid transparent',color:section===t?'var(--accent)':'var(--text-dim)',fontSize:12,fontFamily:'var(--mono)',cursor:'pointer',textTransform:'uppercase',letterSpacing:'0.08em',transition:'all 0.15s'}}>
+            {t}
+          </button>
+        ))}
+      </div>
+
+      {/* Content */}
+      <div style={{flex:1,overflowY:'auto',padding:24}}>
+
+        {section==='overview' && (
+          <div style={{display:'flex',flexDirection:'column',gap:20}}>
+            <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(140px,1fr))',gap:12}}>
+              {[
+                {label:'Seniority',   value:skill_data?.seniority||'—',            color:'var(--accent)'},
+                {label:'Experience',  value:`~${skill_data?.experience_years||0}y`,color:'var(--accent3)'},
+                {label:'Total Skills',value:skill_data?.skills?.length||0,         color:'var(--accent2)'},
+                {label:'Confidence',  value:skill_data?.confidence||'—',           color:'var(--accent4)'},
+              ].map(({label,value,color})=>(
+                <div key={label} style={{padding:16,borderRadius:12,background:'var(--bg2)',border:'1px solid var(--border)'}}>
+                  <div style={{fontSize:10,fontFamily:'var(--mono)',color:'var(--text-xdim)',textTransform:'uppercase',marginBottom:8}}>{label}</div>
+                  <div style={{fontSize:24,fontWeight:700,color}}>{value}</div>
+                </div>
+              ))}
+            </div>
+            {skill_data?.job_titles?.length>0 && (
+              <div style={{padding:16,borderRadius:12,background:'var(--bg2)',border:'1px solid var(--border)'}}>
+                <div style={{fontSize:11,fontFamily:'var(--mono)',color:'var(--text-xdim)',textTransform:'uppercase',marginBottom:12}}>Inferred roles</div>
+                <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>
+                  {skill_data.job_titles.map((t,i)=><span key={i} style={{padding:'5px 12px',borderRadius:20,background:'rgba(124,106,247,0.12)',border:'1px solid rgba(124,106,247,0.25)',color:'var(--accent)',fontSize:12}}>{t}</span>)}
+                </div>
+              </div>
+            )}
+            {Object.entries(skills_by_cat).filter(([,v])=>v?.length>0).map(([cat,skills])=>{
+              // Build a lookup of skill → evidence from skills_with_evidence
+              const evidenceMap = {};
+              (skill_data?.skills_with_evidence||[]).forEach(e=>{
+                if(e?.skill) evidenceMap[e.skill.toLowerCase()] = e;
+              });
+              const BADGE = {
+                experience:    {label:'exp',    bg:'rgba(38,208,160,0.15)',  border:'rgba(38,208,160,0.4)',  color:'var(--accent3)'},
+                project:       {label:'project', bg:'rgba(124,106,247,0.12)', border:'rgba(124,106,247,0.4)', color:'var(--accent)'},
+                certification: {label:'cert',   bg:'rgba(245,166,35,0.12)', border:'rgba(245,166,35,0.4)',  color:'var(--accent4)'},
+                research:      {label:'research',bg:'rgba(240,98,146,0.1)',  border:'rgba(240,98,146,0.4)',  color:'var(--accent2)'},
+                claim_only:    {label:'claim',  bg:'rgba(255,255,255,0.04)',border:'rgba(255,255,255,0.1)', color:'var(--text-xdim)'},
+              };
+              return (
+                <div key={cat} style={{padding:16,borderRadius:12,background:'var(--bg2)',border:'1px solid var(--border)'}}>
+                  <div style={{fontSize:11,fontFamily:'var(--mono)',color:'var(--text-xdim)',textTransform:'uppercase',marginBottom:10}}>{cat}</div>
+                  <div style={{display:'flex',gap:6,flexWrap:'wrap'}}>
+                    {skills.map((s,i)=>{
+                      const ev = evidenceMap[s.toLowerCase()];
+                      const badge = ev ? BADGE[ev.evidence] : null;
+                      return (
+                        <span key={i} title={ev?.source_note||''} style={{display:'inline-flex',alignItems:'center',gap:4,padding:'4px 10px',borderRadius:6,background:'var(--bg3)',border:'1px solid var(--border)',fontSize:12,color:'var(--text-dim)',cursor:ev?'help':'default'}}>
+                          {s}
+                          {badge && <span style={{fontSize:9,padding:'1px 5px',borderRadius:3,background:badge.bg,border:`1px solid ${badge.border}`,color:badge.color,fontFamily:'var(--mono)',textTransform:'uppercase',letterSpacing:'0.04em'}}>{badge.label}</span>}
+                        </span>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {section==='domains' && (
+          <div style={{display:'flex',flexDirection:'column',gap:14}}>
+            <div style={{padding:'8px 14px',borderRadius:8,background:'rgba(124,106,247,0.06)',border:'1px solid rgba(124,106,247,0.2)',fontSize:11,fontFamily:'var(--mono)',color:'var(--text-dim)',lineHeight:1.6}}>
+              ⚖ Scores are <strong style={{color:'var(--text)'}}>evidence-weighted</strong> — a skill backed by a project or cert counts more than a bare claim.
+              &nbsp;Weights: <span style={{color:'var(--accent3)'}}>exp 0.95</span> · <span style={{color:'var(--accent)'}}>project 0.90</span> · <span style={{color:'var(--accent4)'}}>cert 0.85</span> · <span style={{color:'var(--text-xdim)'}}>claim 0.45</span>
+            </div>
+            {domains.length===0 && <div style={{color:'var(--text-dim)',fontFamily:'var(--mono)',fontSize:13}}>No domain data available.</div>}
+            {domains.map((d)=>{
+              const color=d.readiness==='strong'?'var(--accent3)':d.readiness==='developing'?'var(--accent4)':'var(--accent2)';
+              return (
+                <div key={d.domain} style={{padding:18,borderRadius:12,background:'var(--bg2)',border:'1px solid var(--border)'}}>
+                  <div style={{display:'flex',alignItems:'center',gap:12,marginBottom:12}}>
+                    <div style={{flex:1}}>
+                      <span style={{fontSize:14,fontWeight:600,textTransform:'capitalize'}}>{d.domain}</span>
+                      <span style={{marginLeft:10,fontSize:11,fontFamily:'var(--mono)',color,padding:'2px 8px',borderRadius:4,background:`${color}20`,border:`1px solid ${color}40`}}>{d.readiness}</span>
+                    </div>
+                    <div style={{fontSize:22,fontWeight:700,color,fontFamily:'var(--mono)'}}>{d.overall_score}%</div>
+                  </div>
+                  <div style={{height:6,borderRadius:3,background:'var(--bg3)',overflow:'hidden',marginBottom:12}}>
+                    <div style={{width:`${d.overall_score}%`,height:'100%',background:color,borderRadius:3}}/>
+                  </div>
+                  <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:10,fontSize:11}}>
+                    <div>
+                      <div style={{color:'var(--text-xdim)',fontFamily:'var(--mono)',marginBottom:4}}>Core: {d.core_pct}%</div>
+                      <div style={{color:'var(--text-dim)'}}>{d.core_have?.join(', ')||'—'}</div>
+                    </div>
+                    <div>
+                      <div style={{color:'var(--text-xdim)',fontFamily:'var(--mono)',marginBottom:4}}>Advanced: {d.advanced_pct}%</div>
+                      <div style={{color:'var(--text-dim)'}}>{d.advanced_have?.join(', ')||'—'}</div>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {section==='market' && (
+          <div style={{display:'flex',flexDirection:'column',gap:16}}>
+            <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:12}}>
+              <div style={{padding:16,borderRadius:12,background:'var(--bg2)',border:'1px solid var(--border)'}}>
+                <div style={{fontSize:10,fontFamily:'var(--mono)',color:'var(--text-xdim)',textTransform:'uppercase',marginBottom:8}}>Demand</div>
+                <div style={{fontSize:22,fontWeight:700,color:market?.demand_level==='high'?'var(--accent3)':market?.demand_level==='medium'?'var(--accent4)':'var(--accent2)'}}>{market?.demand_level||'—'}</div>
+              </div>
+              <div style={{padding:16,borderRadius:12,background:'var(--bg2)',border:'1px solid var(--border)'}}>
+                <div style={{fontSize:10,fontFamily:'var(--mono)',color:'var(--text-xdim)',textTransform:'uppercase',marginBottom:8}}>Salary Range</div>
+                <div style={{fontSize:13,fontWeight:600,color:'var(--accent3)'}}>{market?.salary_range||'—'}</div>
+              </div>
+            </div>
+            {market?.in_demand_skills?.length>0 && (
+              <div style={{padding:16,borderRadius:12,background:'var(--bg2)',border:'1px solid var(--border)'}}>
+                <div style={{fontSize:11,fontFamily:'var(--mono)',color:'var(--text-xdim)',textTransform:'uppercase',marginBottom:10}}>Your in-demand skills</div>
+                <div style={{display:'flex',gap:6,flexWrap:'wrap'}}>
+                  {market.in_demand_skills.map((s,i)=><span key={i} style={{padding:'4px 10px',borderRadius:6,background:'rgba(38,208,160,0.1)',border:'1px solid rgba(38,208,160,0.3)',fontSize:12,color:'var(--accent3)'}}>{s}</span>)}
+                </div>
+              </div>
+            )}
+            {market?.market_required?.length>0 && (
+              <div style={{padding:16,borderRadius:12,background:'var(--bg2)',border:'1px solid var(--border)'}}>
+                <div style={{fontSize:11,fontFamily:'var(--mono)',color:'var(--text-xdim)',textTransform:'uppercase',marginBottom:10}}>Employers commonly require</div>
+                <div style={{display:'flex',gap:6,flexWrap:'wrap'}}>
+                  {market.market_required.map((s,i)=><span key={i} style={{padding:'4px 10px',borderRadius:6,background:'var(--bg3)',border:'1px solid var(--border)',fontSize:12,color:'var(--text-dim)'}}>{s}</span>)}
+                </div>
+              </div>
+            )}
+            {market?.market_trends && (
+              <div style={{padding:16,borderRadius:12,background:'var(--bg2)',border:'1px solid var(--border)'}}>
+                <div style={{fontSize:11,fontFamily:'var(--mono)',color:'var(--text-xdim)',textTransform:'uppercase',marginBottom:10}}>Market trends</div>
+                <p style={{fontSize:13,lineHeight:1.7,color:'var(--text-dim)'}}>{market.market_trends}</p>
+              </div>
+            )}
+          </div>
+        )}
+
+
+        {section==='gaps' && (
+          <GapAnalysisPanel/>
+        )}
+
+        {section==='certs' && (
+          <CertSuggestionsPanel skillData={skill_data}/>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/* ═══════════════════════════════════════════
+   CERT SUGGESTIONS PANEL
+═══════════════════════════════════════════ */
+function CertSuggestionsPanel({ skillData }) {
+  const [loading, setLoading] = useState(false);
+  const [data,    setData]    = useState(null);
+  const [error,   setError]   = useState(null);
+
+  const claimOnly = (skillData?.skills_with_evidence || []).filter(e => e?.evidence === 'claim_only');
+  const DIFF_COLOR = { beginner:'var(--accent3)', intermediate:'var(--accent4)', advanced:'var(--accent2)' };
+
+  async function load() {
+    setLoading(true); setError(null);
+    try {
+      const res = await apiFetch('/profile/cert_suggestions', { method:'POST', body:'{}' });
+      if (res.error) throw new Error(res.error);
+      setData(res.cert_suggestions || []);
+    } catch(e) { setError(e.message); }
+    finally    { setLoading(false); }
+  }
+
+  return (
+    <div style={{display:'flex',flexDirection:'column',gap:16}}>
+      <div style={{padding:'12px 16px',borderRadius:10,background:'rgba(245,166,35,0.06)',border:'1px solid rgba(245,166,35,0.25)'}}>
+        <div style={{fontSize:13,fontWeight:600,color:'var(--accent4)',marginBottom:4}}>🎓 Prove Your Skills with Certifications</div>
+        <div style={{fontSize:12,color:'var(--text-dim)',lineHeight:1.6}}>
+          You have <strong style={{color:'var(--text)'}}>{claimOnly.length}</strong> skill{claimOnly.length!==1?'s':''} listed with no project, certification, or work evidence.
+          These show as <span style={{fontFamily:'var(--mono)',fontSize:10,padding:'1px 5px',borderRadius:3,background:'rgba(255,255,255,0.05)',border:'1px solid rgba(255,255,255,0.1)',color:'var(--text-xdim)'}}>claim</span> badges in Overview.
+          Below are certifications to formally prove each one.
+        </div>
+        {!data && !loading && (
+          <button onClick={load} style={{marginTop:12,padding:'8px 20px',borderRadius:8,border:'none',background:'var(--accent4)',color:'#000',cursor:'pointer',fontSize:12,fontWeight:600,fontFamily:'var(--sans)'}}>
+            Find Certifications
+          </button>
+        )}
+      </div>
+
+      {loading && (
+        <div style={{display:'flex',alignItems:'center',gap:12,padding:'16px 0',color:'var(--text-dim)',fontFamily:'var(--mono)',fontSize:13}}>
+          <SpinIcon size={20}/> Searching… this may take ~30s
+        </div>
+      )}
+      {error && <div style={{padding:'12px 16px',borderRadius:10,background:'rgba(240,98,146,0.08)',border:'1px solid rgba(240,98,146,0.3)',color:'var(--accent2)',fontSize:12,fontFamily:'var(--mono)'}}>{error}</div>}
+
+      {data && data.length === 0 && (
+        <div style={{padding:16,borderRadius:12,background:'var(--bg2)',border:'1px solid var(--border)',color:'var(--text-dim)',fontSize:13}}>
+          ✅ All your skills are backed by evidence — no claim-only skills found.
+        </div>
+      )}
+
+      {data && data.map((item, i) => (
+        <div key={i} style={{borderRadius:14,background:'var(--bg2)',border:'1px solid var(--border)',overflow:'hidden'}}>
+          <div style={{padding:'12px 18px',background:'rgba(245,166,35,0.05)',borderBottom:'1px solid var(--border)',display:'flex',alignItems:'center',gap:10}}>
+            <span style={{fontSize:9,padding:'2px 6px',borderRadius:3,background:'rgba(255,255,255,0.05)',border:'1px solid rgba(255,255,255,0.12)',color:'var(--text-xdim)',fontFamily:'var(--mono)',textTransform:'uppercase'}}>claim only</span>
+            <span style={{fontSize:14,fontWeight:700,color:'var(--text)'}}>{item.skill}</span>
+            <span style={{marginLeft:'auto',fontSize:11,color:'var(--text-xdim)',fontFamily:'var(--mono)'}}>{item.certs?.length||0} cert{item.certs?.length!==1?'s':''} found</span>
+          </div>
+          {item.certs?.length > 0 ? (
+            <div style={{display:'flex',flexDirection:'column'}}>
+              {item.certs.map((cert, j) => (
+                <div key={j} style={{padding:'14px 18px',borderBottom:j<item.certs.length-1?'1px solid var(--border)':'none',display:'flex',flexDirection:'column',gap:6}}>
+                  <div style={{display:'flex',alignItems:'flex-start',gap:10,flexWrap:'wrap'}}>
+                    <span style={{fontSize:13,fontWeight:600,color:'var(--text)',flex:1}}>{cert.name}</span>
+                    <div style={{display:'flex',gap:6,flexShrink:0}}>
+                      {cert.difficulty && <span style={{fontSize:10,padding:'2px 8px',borderRadius:4,background:`${DIFF_COLOR[cert.difficulty]||'var(--accent)'}18`,border:`1px solid ${DIFF_COLOR[cert.difficulty]||'var(--accent)'}40`,color:DIFF_COLOR[cert.difficulty]||'var(--accent)',fontFamily:'var(--mono)'}}>{cert.difficulty}</span>}
+                      {cert.cost && <span style={{fontSize:10,padding:'2px 8px',borderRadius:4,background:'var(--bg3)',border:'1px solid var(--border)',color:'var(--text-dim)',fontFamily:'var(--mono)'}}>{cert.cost}</span>}
+                    </div>
+                  </div>
+                  {cert.provider && <div style={{fontSize:11,color:'var(--text-xdim)',fontFamily:'var(--mono)'}}>{cert.provider}</div>}
+                  {cert.value && <div style={{fontSize:12,color:'var(--text-dim)',lineHeight:1.5}}>{cert.value}</div>}
+                  {cert.url && cert.url !== '?' && (
+                    <a href={cert.url} target="_blank" rel="noopener noreferrer"
+                      style={{display:'inline-flex',alignItems:'center',gap:6,marginTop:4,padding:'6px 14px',borderRadius:8,background:'rgba(124,106,247,0.12)',border:'1px solid rgba(124,106,247,0.3)',color:'var(--accent)',fontSize:12,textDecoration:'none',cursor:'pointer',width:'fit-content'}}
+                      onMouseEnter={e=>e.currentTarget.style.background='rgba(124,106,247,0.22)'}
+                      onMouseLeave={e=>e.currentTarget.style.background='rgba(124,106,247,0.12)'}>
+                      🔗 View Certification
+                    </a>
+                  )}
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div style={{padding:'12px 18px',color:'var(--text-xdim)',fontSize:12,fontFamily:'var(--mono)'}}>No certifications found.</div>
+          )}
+        </div>
+      ))}
+      {data && data.length > 0 && (
+        <button onClick={()=>setData(null)} style={{padding:'8px 0',borderRadius:10,border:'1px solid var(--border)',background:'transparent',color:'var(--text-dim)',cursor:'pointer',fontSize:12,fontFamily:'var(--sans)'}}>Refresh</button>
+      )}
+    </div>
+  );
+}
+
+/* ═══════════════════════════════════════════
+   GAP ANALYSIS PANEL — job-goal-driven gap finder
+═══════════════════════════════════════════ */
+function GapAnalysisPanel() {
+  const JOB_SUGGESTIONS = [
+    'ML Engineer','Data Scientist','Backend Developer','Frontend Developer',
+    'Full Stack Developer','DevOps Engineer','Quantum Computing Researcher',
+    'Computer Vision Engineer','NLP Engineer','AI Research Engineer',
+    'Software Engineer','Cloud Architect','Cybersecurity Analyst',
+  ];
+  const EXP_LEVELS = ['entry','junior','mid','senior'];
+  const WORK_MODES = ['any','remote','hybrid','onsite'];
+
+  const [jobType,    setJobType]    = useState('');
+  const [expLevel,   setExpLevel]   = useState('entry');
+  const [location,   setLocation]   = useState('');
+  const [workMode,   setWorkMode]   = useState('any');
+  const [loading,    setLoading]    = useState(false);
+  const [result,     setResult]     = useState(null);
+  const [error,      setError]      = useState(null);
+  const [showSugg,   setShowSugg]   = useState(false);
+
+  const filtered = JOB_SUGGESTIONS.filter(s => s.toLowerCase().includes(jobType.toLowerCase()) && jobType.length > 0);
+
+  async function runAnalysis() {
+    if (!jobType.trim()) return;
+    setLoading(true); setError(null); setResult(null);
+    try {
+      const data = await apiFetch('/profile/job_gaps', {
+        method:'POST',
+        body: JSON.stringify({ job_type:jobType.trim(), experience_level:expLevel, location:location.trim(), work_mode:workMode==='any'?'':workMode }),
+      });
+      if (data.error) throw new Error(data.error);
+      setResult(data);
+    } catch(e) { setError(e.message); }
+    finally    { setLoading(false); }
+  }
+
+  const readColor = result ? (result.overall_readiness>=70?'var(--accent3)':result.overall_readiness>=40?'var(--accent4)':'var(--accent2)') : 'var(--accent)';
+
+  return (
+    <div style={{display:'flex',flexDirection:'column',gap:16}}>
+      <div style={{fontSize:12,fontFamily:'var(--mono)',color:'var(--text-dim)'}}>Tell us your target role — we'll analyse exactly what you're missing.</div>
+
+      <div style={{padding:20,borderRadius:14,background:'var(--bg2)',border:'1px solid var(--border)',display:'flex',flexDirection:'column',gap:14}}>
+        <div style={{position:'relative'}}>
+          <div style={{fontSize:11,fontFamily:'var(--mono)',color:'var(--text-xdim)',textTransform:'uppercase',marginBottom:6}}>Target Role *</div>
+          <input value={jobType} onChange={e=>{setJobType(e.target.value);setShowSugg(true);}} onFocus={()=>setShowSugg(true)} onBlur={()=>setTimeout(()=>setShowSugg(false),150)}
+            placeholder="e.g. ML Engineer, Data Scientist…"
+            style={{width:'100%',padding:'10px 14px',borderRadius:10,background:'var(--bg3)',border:'1px solid var(--border)',color:'var(--text)',fontSize:13,fontFamily:'var(--sans)',outline:'none',boxSizing:'border-box'}}
+            onKeyDown={e=>{if(e.key==='Enter')runAnalysis();}}/>
+          {showSugg && filtered.length > 0 && (
+            <div style={{position:'absolute',top:'100%',left:0,right:0,zIndex:20,background:'var(--bg3)',border:'1px solid var(--border)',borderRadius:10,marginTop:4,overflow:'hidden',boxShadow:'0 8px 24px rgba(0,0,0,0.4)'}}>
+              {filtered.slice(0,6).map((s,i)=>(
+                <div key={i} onMouseDown={()=>{setJobType(s);setShowSugg(false);}}
+                  style={{padding:'8px 14px',cursor:'pointer',fontSize:13,color:'var(--text-dim)',borderBottom:'1px solid var(--border)'}}
+                  onMouseEnter={e=>e.target.style.background='rgba(124,106,247,0.12)'}
+                  onMouseLeave={e=>e.target.style.background='transparent'}>{s}</div>
+              ))}
+            </div>
+          )}
+        </div>
+        <div>
+          <div style={{fontSize:11,fontFamily:'var(--mono)',color:'var(--text-xdim)',textTransform:'uppercase',marginBottom:6}}>Experience Level</div>
+          <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>
+            {EXP_LEVELS.map(lvl=><button key={lvl} onClick={()=>setExpLevel(lvl)} style={{padding:'6px 16px',borderRadius:8,border:`1px solid ${expLevel===lvl?'var(--accent)':'var(--border)'}`,background:expLevel===lvl?'rgba(124,106,247,0.15)':'transparent',color:expLevel===lvl?'var(--accent)':'var(--text-dim)',fontSize:12,cursor:'pointer',fontFamily:'var(--sans)',textTransform:'capitalize'}}>{lvl}</button>)}
+          </div>
+        </div>
+        <div>
+          <div style={{fontSize:11,fontFamily:'var(--mono)',color:'var(--text-xdim)',textTransform:'uppercase',marginBottom:6}}>Work Mode</div>
+          <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>
+            {WORK_MODES.map(m=><button key={m} onClick={()=>setWorkMode(m)} style={{padding:'6px 16px',borderRadius:8,border:`1px solid ${workMode===m?'var(--accent3)':'var(--border)'}`,background:workMode===m?'rgba(38,208,160,0.1)':'transparent',color:workMode===m?'var(--accent3)':'var(--text-dim)',fontSize:12,cursor:'pointer',fontFamily:'var(--sans)',textTransform:'capitalize'}}>{m}</button>)}
+          </div>
+        </div>
+        <div>
+          <div style={{fontSize:11,fontFamily:'var(--mono)',color:'var(--text-xdim)',textTransform:'uppercase',marginBottom:6}}>Location (optional)</div>
+          <input value={location} onChange={e=>setLocation(e.target.value)} placeholder="e.g. India, Bangalore, Remote…"
+            style={{width:'100%',padding:'10px 14px',borderRadius:10,background:'var(--bg3)',border:'1px solid var(--border)',color:'var(--text)',fontSize:13,fontFamily:'var(--sans)',outline:'none',boxSizing:'border-box'}}/>
+        </div>
+        <button onClick={runAnalysis} disabled={!jobType.trim()||loading}
+          style={{padding:'11px 0',borderRadius:10,border:'none',background:(!jobType.trim()||loading)?'var(--bg3)':'var(--accent)',color:'white',cursor:(!jobType.trim()||loading)?'not-allowed':'pointer',fontSize:13,fontWeight:600,fontFamily:'var(--sans)',display:'flex',alignItems:'center',justifyContent:'center',gap:8}}>
+          {loading?<><SpinIcon size={15}/> Analysing…</>:'⚡ Analyse My Gaps'}
+        </button>
+      </div>
+
+      {error && <div style={{padding:'12px 16px',borderRadius:10,background:'rgba(240,98,146,0.08)',border:'1px solid rgba(240,98,146,0.3)',color:'var(--accent2)',fontSize:12,fontFamily:'var(--mono)'}}>{error}</div>}
+
+      {result && (
+        <div style={{display:'flex',flexDirection:'column',gap:14,animation:'fadeUp 0.3s ease'}}>
+          <div style={{padding:18,borderRadius:14,background:'var(--bg2)',border:`1px solid ${readColor}40`,display:'flex',alignItems:'center',gap:16}}>
+            <div style={{flex:1}}>
+              <div style={{fontSize:15,fontWeight:700,marginBottom:4}}>{result.job_goal}</div>
+              <div style={{fontSize:12,color:'var(--text-dim)',fontFamily:'var(--mono)'}}>{result.market_context}</div>
+            </div>
+            <div style={{textAlign:'center',flexShrink:0}}>
+              <div style={{fontSize:30,fontWeight:800,color:readColor,fontFamily:'var(--mono)',lineHeight:1}}>{result.overall_readiness}%</div>
+              <div style={{fontSize:10,color:'var(--text-xdim)',fontFamily:'var(--mono)',textTransform:'uppercase',marginTop:2}}>Ready</div>
+            </div>
+          </div>
+          {result.strengths?.length>0 && (
+            <div style={{padding:16,borderRadius:12,background:'var(--bg2)',border:'1px solid var(--border)'}}>
+              <div style={{fontSize:10,fontFamily:'var(--mono)',color:'var(--accent3)',textTransform:'uppercase',marginBottom:10}}>✓ Your Strengths for This Role</div>
+              <div style={{display:'flex',gap:6,flexWrap:'wrap'}}>{result.strengths.map((s,i)=><span key={i} style={{padding:'4px 10px',borderRadius:6,background:'rgba(38,208,160,0.08)',border:'1px solid rgba(38,208,160,0.3)',fontSize:12,color:'var(--accent3)'}}>{s}</span>)}</div>
+            </div>
+          )}
+          {result.gaps?.length>0 && (
+            <div style={{padding:16,borderRadius:12,background:'var(--bg2)',border:'1px solid var(--border)'}}>
+              <div style={{fontSize:10,fontFamily:'var(--mono)',color:'var(--accent2)',textTransform:'uppercase',marginBottom:10}}>⚠ Skills You're Missing</div>
+              <div style={{display:'flex',gap:6,flexWrap:'wrap'}}>{result.gaps.map((s,i)=><span key={i} style={{padding:'4px 10px',borderRadius:6,background:'rgba(240,98,146,0.08)',border:'1px solid rgba(240,98,146,0.3)',fontSize:12,color:'var(--accent2)'}}>{s}</span>)}</div>
+            </div>
+          )}
+          {result.quick_wins?.length>0 && (
+            <div style={{padding:16,borderRadius:12,background:'rgba(245,166,35,0.04)',border:'1px solid rgba(245,166,35,0.25)'}}>
+              <div style={{fontSize:10,fontFamily:'var(--mono)',color:'var(--accent4)',textTransform:'uppercase',marginBottom:10}}>⚡ Quick Wins (1–4 weeks each)</div>
+              <div style={{display:'flex',gap:6,flexWrap:'wrap'}}>{result.quick_wins.map((s,i)=><span key={i} style={{padding:'4px 10px',borderRadius:6,background:'rgba(245,166,35,0.08)',border:'1px solid rgba(245,166,35,0.3)',fontSize:12,color:'var(--accent4)'}}>{s}</span>)}</div>
+            </div>
+          )}
+          {result.learning_path?.length>0 && (
+            <div style={{padding:16,borderRadius:12,background:'var(--bg2)',border:'1px solid var(--border)'}}>
+              <div style={{fontSize:10,fontFamily:'var(--mono)',color:'var(--text-xdim)',textTransform:'uppercase',marginBottom:12}}>📚 Learning Path (ordered by impact)</div>
+              <div style={{display:'flex',flexDirection:'column',gap:10}}>
+                {result.learning_path.map((item,i)=>(
+                  <div key={i} style={{display:'flex',gap:12,alignItems:'flex-start'}}>
+                    <div style={{width:22,height:22,borderRadius:6,background:'rgba(124,106,247,0.15)',border:'1px solid var(--accent)',display:'flex',alignItems:'center',justifyContent:'center',fontSize:10,fontWeight:700,color:'var(--accent)',fontFamily:'var(--mono)',flexShrink:0}}>{i+1}</div>
+                    <div>
+                      <div style={{fontSize:13,fontWeight:600,color:'var(--text)',marginBottom:2}}>{item.skill}</div>
+                      <div style={{fontSize:11,color:'var(--text-dim)',lineHeight:1.5}}>{item.reason}</div>
+                      {item.resource_hint&&<div style={{fontSize:10,fontFamily:'var(--mono)',color:'var(--accent)',marginTop:3}}>→ {item.resource_hint}</div>}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+          <button onClick={()=>{setResult(null);setJobType('');}} style={{padding:'8px 0',borderRadius:10,border:'1px solid var(--border)',background:'transparent',color:'var(--text-dim)',cursor:'pointer',fontSize:12,fontFamily:'var(--sans)'}}>
+            Analyse a Different Role
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function App() {
+  const [page, setPage]               = useState('upload');
+  const [resumeInfo, setResumeInfo]   = useState(null);
+  const [profileData, setProfileData] = useState(null);   // persists across tab switches
+  const [chatMessages, setChatMessages] = useState([      // persists across tab switches
+    { role:'assistant', content:'No resume uploaded yet. Upload your resume first, then I can find jobs, analyse your skills, or suggest learning resources.' }
+  ]);
+  const threadId = useRef('ui-' + Date.now());
+
+  // On mount: check if server already has a resume
+  useEffect(() => {
+    fetch(API + '/resume/status')
+      .then(r => r.json())
+      .then(d => {
+        if (d.uploaded && d.valid) {
+          setResumeInfo({ contact_info: d.contact_info || {}, education: d.education || [], filename: 'resume.pdf' });
+          setChatMessages([{ role:'assistant', content:'Resume detected. I can find jobs, analyse your skills, or recommend learning resources. What would you like to do?' }]);
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  function handleUploaded(data) {
+    setResumeInfo(data);
+    setProfileData(null); // clear stale profile so ProfilePage re-fetches for the new file
+    setChatMessages([{ role:'assistant', content:'Resume uploaded! I can now find jobs, analyse your skills, or recommend courses. What would you like?' }]);
+    setTimeout(() => setPage('profile'), 400);
+  }
+
+  const navItems = [
+    { id:'upload',  Ico:UploadIcon,  label:'Resume'  },
+    { id:'chat',    Ico:ChatIcon,    label:'Chat'     },
+    { id:'profile', Ico:ProfileIcon, label:'Profile'  },
+  ];
+
+  return (
+    <div style={{display:'flex',height:'100vh',background:'var(--bg)',position:'relative',overflow:'hidden'}}>
+      <Noise/>
+
+      {/* Sidebar */}
+      <div style={{width:72,background:'var(--bg2)',borderRight:'1px solid var(--border)',display:'flex',flexDirection:'column',alignItems:'center',padding:'24px 0',gap:8,flexShrink:0,zIndex:10}}>
+        <div style={{fontFamily:'var(--serif)',fontStyle:'italic',fontSize:18,color:'var(--accent)',marginBottom:16,writingMode:'vertical-rl',transform:'rotate(180deg)',letterSpacing:'0.05em'}}>C</div>
+        {navItems.map(({id,Ico,label})=>{
+          const active = page===id;
+          return (
+            <div key={id} style={{position:'relative'}}>
+              <button onClick={()=>setPage(id)} title={label}
+                style={{width:44,height:44,borderRadius:12,border:active?'1px solid var(--accent)':'1px solid transparent',background:active?'rgba(124,106,247,0.15)':'transparent',color:active?'var(--accent)':'var(--text-dim)',display:'flex',alignItems:'center',justifyContent:'center',cursor:'pointer',transition:'all 0.2s'}}
+                onMouseEnter={e=>{if(!active){e.currentTarget.style.borderColor='var(--border-hi)';e.currentTarget.style.color='var(--text)';}}}
+                onMouseLeave={e=>{if(!active){e.currentTarget.style.borderColor='transparent';e.currentTarget.style.color='var(--text-dim)';}}}
+              >
+                <Ico/>
+                {id!=='upload'&&!resumeInfo&&(
+                  <div style={{position:'absolute',top:6,right:6,width:6,height:6,borderRadius:'50%',background:'var(--accent2)',border:'1px solid var(--bg2)'}}/>
+                )}
+              </button>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Main — ALL three pages are always mounted; visibility toggled via display */}
+      <div style={{flex:1,overflow:'hidden',position:'relative'}}>
+        <div style={{position:'absolute',inset:0,display:page==='upload'?'flex':'none',flexDirection:'column'}}>
+          <UploadPage resumeInfo={resumeInfo} onUploaded={handleUploaded}/>
+        </div>
+        <div style={{position:'absolute',inset:0,display:page==='chat'?'flex':'none',flexDirection:'column'}}>
+          <ChatPage
+            resumeUploaded={!!resumeInfo}
+            messages={chatMessages}
+            setMessages={setChatMessages}
+            threadId={threadId.current}
+            visible={page==='chat'}
+          />
+        </div>
+        <div style={{position:'absolute',inset:0,display:page==='profile'?'flex':'none',flexDirection:'column'}}>
+          <ProfilePage
+            resumeUploaded={!!resumeInfo}
+            resumeInfo={resumeInfo}
+            profileData={profileData}
+            setProfileData={setProfileData}
+          />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(<App/>);
+</script>
+</body>
+</html>
